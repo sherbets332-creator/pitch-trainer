@@ -100,7 +100,14 @@ function show(k){tab=k;songStop();document.querySelectorAll('section').forEach(s
  if(k==='log')drawLog(); if(k==='quiz')quizInfo();}
 /* ---------- audio ---------- */
 let ac=null;
-function ctx(){if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
+function ctx(){if(!ac||ac.state==='closed')ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{});return ac}
+function setSession(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
+// 再生前に必ず呼ぶ: 音声出力を復帰させ、だめならAudioContextを作り直す
+async function ready(){setSession(stream?'play-and-record':'playback');ctx();
+ if(ac.state!=='running'){try{await ac.resume()}catch(e){}}
+ if(ac.state!=='running'){const old=ac,oldAn=an;try{old.close()}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)();try{await ac.resume()}catch(e){}
+  if(stream){const src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=4096;src.connect(an);buf=new Float32Array(an.fftSize)}}
+ return ac}
 function tone(freq,start,dur,vol=.25){const c=ctx(),o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=freq;
  const t=c.currentTime+start;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);
  o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);return o}
@@ -108,9 +115,8 @@ function tone(freq,start,dur,vol=.25){const c=ctx(),o=c.createOscillator(),g=c.c
 let stream=null,an=null,buf=null,pitch=null,hist=[];
 function setMicLabel(t){document.querySelectorAll(".micBtn").forEach(b=>b.textContent=t)}
 async function micToggle(){
- try{if(navigator.audioSession)navigator.audioSession.type="play-and-record"}catch(e){}
- ctx();
- if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;an=null;setMicLabel('マイク開始');return}
+ setSession("play-and-record");ctx();
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;an=null;setSession('playback');setMicLabel('マイク開始');return}
  try{
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   const c=ctx(),src=c.createMediaStreamSource(stream);an=c.createAnalyser();an.fftSize=4096;src.connect(an);buf=new Float32Array(an.fftSize);
@@ -163,7 +169,7 @@ function meterLoop(m){
 /* ---------- quiz ---------- */
 let qS=JSON.parse(localStorage.getItem('pt_quiz')||'{"lvl":100,"ok":0,"all":0,"best":null}'),qCur=null;
 function quizInfo(){$('qLevel').textContent='差: '+qS.lvl+'セント';$('qScore').textContent=qS.ok+' / '+qS.all;$('qBest').textContent='最小正解差: '+(qS.best===null?'-':qS.best+'セント')}
-function quizPlay(){
+async function quizPlay(){await ready();
  if(!qCur){const base=48+Math.floor(Math.random()*10);const dir=Math.random()<.5?1:-1;qCur={base,dir,d:qS.lvl}}
  const f1=mf(qCur.base),f2=mf(qCur.base+qCur.dir*qCur.d/100);tone(f1,0,.8);tone(f2,1.0,.8);$('qMsg').textContent='聞いています…(2つ目は高い?低い?)'}
 function quizAns(d){
@@ -179,7 +185,7 @@ const RN=[];for(let m=48;m<=64;m++)RN.push(m); // C3..E4
 RN.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=nname(m)+' ('+mf(m).toFixed(0)+'Hz)';$('rNote').appendChild(o)});
 $('rNote').value=55;
 let rHold=0,rCount=0,rLast=0;
-function refTone(){tone(mf(+$('rNote').value),0,2.0)}
+async function refTone(){await ready();tone(mf(+$('rNote').value),0,2.0)}
 function refLoop(m){
  const t=+$('rNote').value;let cents=null;
  if(m!==null){let d=((m-t)%12+12)%12;if(d>6)d-=12;cents=d*100}
@@ -200,10 +206,10 @@ Object.keys(SONGS).forEach(k=>{const o=document.createElement('option');o.textCo
 [48,50,52,55].forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=nname(m)+'から';$('sKey').appendChild(o)});$('sKey').value=50;
 let song=null; // {notes,t0,spb,total,guide,pts[],hits,tot}
 function songBuild(){const key=+$('sKey').value,spb=60/+$('sTempo').value;let t=0;const ns=SONGS[$('sSong').value].map(([s,d])=>{const n={m:key+s,t0:t,t1:t+d*spb};t+=d*spb;return n});return {ns,spb,total:t,key}}
-function songDemo(){songStop();const s=songBuild();s.ns.forEach(n=>tone(mf(n.m),n.t0,(n.t1-n.t0)*.92));$('sMsg').textContent='お手本を再生中…'}
+async function songDemo(){songStop();await ready();const s=songBuild();s.ns.forEach(n=>tone(mf(n.m),n.t0,(n.t1-n.t0)*.92));$('sMsg').textContent='お手本を再生中…'}
 async function songSing(guide){
  songStop();if(!stream){await micToggle();if(!stream)return}
- const s=songBuild(),lead=2.5*s.spb;s.guide=guide;s.t0=performance.now()/1000+lead;s.pts=[];s.hits=0;s.tot=0;
+ await ready();const s=songBuild(),lead=2.5*s.spb;s.guide=guide;s.t0=performance.now()/1000+lead;s.pts=[];s.hits=0;s.tot=0;
  if(guide)s.ns.forEach(n=>tone(mf(n.m),lead+n.t0,(n.t1-n.t0)*.92,.12));
  for(let i=0;i<2;i++)tone(880,i*s.spb,.1,.12); // count-in clicks
  song=s;$('sMsg').textContent='カウントのあと歌い始めましょう…';

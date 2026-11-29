@@ -56,6 +56,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
 
 <section id="s-ref"><div class="card">
  <p>基準音を聞いて、同じ高さの声を出します。合うと緑になり、1秒キープで成功です。1オクターブ違っても正解とします。</p>
+ 難易度: <select id="rLevel"><option value="easy">易しい(±50セント・0.5秒)</option><option value="normal">普通(±35セント・1秒)</option><option value="hard">厳しい(±25セント・1秒)</option></select>
  目標音: <select id="rNote"></select>
  <button class="b g" onclick="refTone()">基準音を鳴らす</button>
  <button class="b micBtn" onclick="micToggle()">マイク開始</button>
@@ -144,14 +145,14 @@ function sample(){ // smoothed midi or null
  const v=hist.filter(x=>x!==null).sort((a,b)=>a-b);if(v.length<3)return null;return v[v.length>>1];
 }
 /* ---------- bar drawing ---------- */
-function drawBar(cv,cents,ok){
+function drawBar(cv,cents,tol=25){
  const w=cv.width=cv.clientWidth,h=cv.height,g=cv.getContext('2d');g.clearRect(0,0,w,h);
  g.fillStyle='#0d1017';g.fillRect(0,0,w,h);
  const x=c=>w/2+c/50*(w/2-10);
- g.fillStyle='#1d3b2f';g.fillRect(x(-25),0,x(25)-x(-25),h);
+ g.fillStyle='#1d3b2f';g.fillRect(x(-tol),0,x(tol)-x(-tol),h);
  g.strokeStyle='#44506e';g.lineWidth=1;[-50,-25,0,25,50].forEach(c=>{g.beginPath();g.moveTo(x(c),8);g.lineTo(x(c),h-8);g.stroke()});
  g.fillStyle='#7d8aa8';g.font='11px sans-serif';g.textAlign='center';g.fillText('低い',30,h-2);g.fillText('高い',w-30,h-2);
- if(cents!==null){const cc=Math.max(-50,Math.min(50,cents));g.fillStyle=Math.abs(cents)<=25?'#4be39a':(Math.abs(cents)<=50?'#ffd166':'#ff6b6b');
+ if(cents!==null){const cc=Math.max(-50,Math.min(50,cents));g.fillStyle=Math.abs(cents)<=tol?'#4be39a':(Math.abs(cents)<=50?'#ffd166':'#ff6b6b');
   g.beginPath();g.arc(x(cc),h/2,14,0,7);g.fill()}
 }
 /* ---------- meter ---------- */
@@ -160,7 +161,7 @@ function meterLoop(m){
  const cents=m===null?null:(m-Math.round(m))*100;
  $('mNote').textContent=m===null?'--':nname(m);
  $('mCents').textContent=m===null?'声を出してください':(Math.abs(cents)<=25?'ぴったり ':(cents>0?'少し高い ↑ ':'少し低い ↓ '))+(cents>=0?'+':'')+cents.toFixed(0)+' セント';
- drawBar($('mBar'),cents,true);
+ drawBar($('mBar'),cents,25);
  trace.push(m);if(trace.length>300)trace.shift();
  const cv=$('mTrace'),w=cv.width=cv.clientWidth,h=cv.height,g=cv.getContext('2d');g.fillStyle='#0d1017';g.fillRect(0,0,w,h);
  const lo=43,hi=67; // G2..G4
@@ -189,16 +190,21 @@ RN.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=
 $('rNote').value=55;
 let rHold=0,rCount=0,rLast=0;
 async function refTone(){await ready();tone(mf(+$('rNote').value),0,2.0)}
+const LV={easy:{tol:50,need:500},normal:{tol:35,need:1000},hard:{tol:25,need:1000}};
+$('rLevel').value=localStorage.getItem('pt_rlevel')||'normal';$('rLevel').onchange=()=>{localStorage.setItem('pt_rlevel',$('rLevel').value);rHold=0;rMiss=0};
+let rMiss=0,rSm=null;
 function refLoop(m){
- const t=+$('rNote').value;let cents=null;
- if(m!==null){let d=((m-t)%12+12)%12;if(d>6)d-=12;cents=d*100}
+ const {tol,need}=LV[$('rLevel').value],t=+$('rNote').value;let cents=null;
+ if(m!==null){let d=((m-t)%12+12)%12;if(d>6)d-=12;const c=d*100;rSm=rSm===null||Math.abs(rSm-c)>200?c:rSm*0.6+c*0.4;cents=rSm}else rSm=null;
  $('rNow').textContent=m===null?'--':nname(m);
- $('rCents').textContent=cents===null?'声を出してください':(Math.abs(cents)<=25?'合っています ':(cents>0?'高い ↑ ':'低い ↓ '))+(cents>=0?'+':'')+cents.toFixed(0)+' セント';
- drawBar($('rBar'),cents,true);
- const now=performance.now(),dt=now-rLast;rLast=now;
- if(cents!==null&&Math.abs(cents)<=25){rHold+=dt;$('rState').textContent='キープ '+Math.min(100,rHold/10).toFixed(0)+'%';
-  if(rHold>=1000){rCount++;rHold=0;$('rCount').textContent='成功 '+rCount+' 回';$('rState').textContent='🎉 成功!';addLog('ref',100)}}
- else{ if(rHold>400)addLog('ref',Math.round(rHold/10)); rHold=0;$('rState').textContent=cents===null?'':'基準音に近づけてみましょう'}
+ $('rCents').textContent=cents===null?'声を出してください':(Math.abs(cents)<=tol?'合っています ':(cents>0?'高い ↑ ':'低い ↓ '))+(cents>=0?'+':'')+cents.toFixed(0)+' セント';
+ drawBar($('rBar'),cents,tol);
+ const now=performance.now(),dt=Math.min(100,now-rLast);rLast=now;
+ if(cents!==null&&Math.abs(cents)<=tol){rMiss=0;rHold+=dt;$('rState').textContent='キープ '+Math.min(100,rHold/need*100).toFixed(0)+'%';
+  if(rHold>=need){rCount++;rHold=0;$('rCount').textContent='成功 '+rCount+' 回';$('rState').textContent='🎉 成功!';addLog('ref',100)}}
+ else{rMiss+=dt;
+  if(rMiss>300){ if(rHold>need*0.4)addLog('ref',Math.round(rHold/need*100)); rHold=0;$('rState').textContent=cents===null?'':'基準音に近づけてみましょう'}
+  else if(rHold>0)$('rState').textContent='キープ '+Math.min(100,rHold/need*100).toFixed(0)+'% (ゆらぎ許容中)'}
 }
 /* ---------- song ---------- */
 const SONGS={

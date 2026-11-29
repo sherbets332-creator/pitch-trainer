@@ -39,6 +39,8 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <button class="b micBtn" onclick="micToggle()">マイク開始</button>
  <div class="big" id="mNote">--</div>
  <div class="sub" id="mCents">&nbsp;</div>
+ <div class="sub" id="mWob" style="font-size:18px;margin:6px 0">&nbsp;</div>
+ <div class="sub"><span class="tag" id="mWobBest">最小の揺れ: -</span><span class="tag" id="mWobLast">前回: -</span></div>
  <canvas id="mBar" height="70"></canvas>
  <p style="color:#9aa6c4;font-size:13px">中央の緑ゾーン(±25セント以内)に入れば「合っている」です。下の線は直近の音程の軌跡です。</p>
  <canvas id="mTrace" height="220"></canvas>
@@ -82,7 +84,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
 <section id="s-log"><div class="card">
  <p>練習の推移です(0〜100点)。続けると右肩上がりになります。</p>
  <canvas id="lCan" height="280"></canvas>
- <div style="margin-top:8px"><span class="tag" style="color:#6ea8ff">● 音程合わせ</span><span class="tag" style="color:#ffd166">● 曲練習</span><span class="tag" style="color:#5fdc9a">● 聞き分け</span></div>
+ <div style="margin-top:8px"><span class="tag" style="color:#6ea8ff">● 音程合わせ</span><span class="tag" style="color:#ffd166">● 曲練習</span><span class="tag" style="color:#5fdc9a">● 聞き分け</span><span class="tag" style="color:#ff8fab">● 声の安定(揺れが小さいほど高得点)</span></div>
  <button class="b g" onclick="if(confirm('記録を消しますか?')){localStorage.removeItem('pt_log');drawLog()}">記録を消去</button>
 </div></section>
 </main>
@@ -156,13 +158,35 @@ function drawBar(cv,cents,tol=25){
   g.beginPath();g.arc(x(cc),h/2,14,0,7);g.fill()}
 }
 /* ---------- meter ---------- */
-let trace=[];
+let trace=[],wb=[],wbSds=[],wbStart=0,wbSilent=0,wbBest=+localStorage.getItem("pt_wobbest")||null,wbLast="-";
+function sdOf(a){const mean=a.reduce((s,x)=>s+x,0)/a.length;return Math.sqrt(a.reduce((s,x)=>s+(x-mean)*(x-mean),0)/a.length)*100}
+function wobbleStep(m){
+ const now=performance.now();
+ if(m!==null){
+  wbSilent=0;if(!wbStart)wbStart=now;
+  wb.push([now,m]);while(wb.length&&now-wb[0][0]>1000)wb.shift();
+  const vals=wb.map(x=>x[1]);
+  if(now-wb[0][0]>=800&&Math.max(...vals)-Math.min(...vals)<3){const sd=sdOf(vals);wbSds.push(sd);
+   $('mWob').textContent='揺れ: ±'+sd.toFixed(0)+' セント '+(sd<10?'(とても安定 ◎)':sd<20?'(安定 ○)':sd<35?'(少し揺れている △)':'(大きく揺れている ×)')}
+  else if(Math.max(...vals)-Math.min(...vals)>=3){wb=[wb[wb.length-1]]} // 音が大きく変わったら測り直す
+ }else{
+  wbSilent++;
+  if(wbSilent===20){ // 約0.3秒の無音で1フレーズ終了
+   if(wbSds.length>=90){const s=[...wbSds].sort((a,b)=>a-b),med=s[s.length>>1];
+    wbLast=med.toFixed(0)+'セント';addLog('wobble',Math.round(Math.max(0,100-med*2)));
+    if(wbBest===null||med<wbBest){wbBest=med;localStorage.setItem('pt_wobbest',med)}
+    $('mWob').textContent='今回の揺れ(中央値): ±'+med.toFixed(0)+' セント'}
+   else if(wbSds.length>0)$('mWob').textContent='短すぎて測れませんでした(2秒以上、一定の声で出してください)';
+   wbSds=[];wb=[];wbStart=0}
+ }
+ $('mWobBest').textContent='最小の揺れ: '+(wbBest===null?'-':'±'+wbBest.toFixed(0)+'セント');$('mWobLast').textContent='前回: '+(wbLast==='-'?'-':'±'+wbLast);
+}
 function meterLoop(m){
  const cents=m===null?null:(m-Math.round(m))*100;
  $('mNote').textContent=m===null?'--':nname(m);
  $('mCents').textContent=m===null?'声を出してください':(Math.abs(cents)<=25?'ぴったり ':(cents>0?'少し高い ↑ ':'少し低い ↓ '))+(cents>=0?'+':'')+cents.toFixed(0)+' セント';
  drawBar($('mBar'),cents,25);
- trace.push(m);if(trace.length>300)trace.shift();
+ trace.push(m);if(trace.length>300)trace.shift();wobbleStep(m);
  const cv=$('mTrace'),w=cv.width=cv.clientWidth,h=cv.height,g=cv.getContext('2d');g.fillStyle='#0d1017';g.fillRect(0,0,w,h);
  const lo=43,hi=67; // G2..G4
  const y=mm=>h-(mm-lo)/(hi-lo)*h;
@@ -258,7 +282,7 @@ function drawLog(){
  g.fillStyle='#7d8aa8';g.font='11px sans-serif';[0,25,50,75,100].forEach(v=>{const yy=h-20-(v/100)*(h-40);g.strokeStyle='#1f2638';g.beginPath();g.moveTo(30,yy);g.lineTo(w,yy);g.stroke();g.fillText(v,2,yy+3)});
  if(!a.length){g.fillText('まだ記録がありません',w/2-50,h/2);return}
  const days=[...new Set(a.map(r=>new Date(r.t).toLocaleDateString('ja-JP')))];
- const cols={ref:'#6ea8ff',song:'#ffd166',quiz:'#5fdc9a'};
+ const cols={ref:'#6ea8ff',song:'#ffd166',quiz:'#5fdc9a',wobble:'#ff8fab'};
  Object.keys(cols).forEach(ty=>{
   const pts=days.map((d,i)=>{const r=a.filter(r=>r.type===ty&&new Date(r.t).toLocaleDateString('ja-JP')===d);return r.length?[i,r.reduce((s,r)=>s+r.score,0)/r.length]:null}).filter(Boolean);
   g.strokeStyle=g.fillStyle=cols[ty];g.beginPath();

@@ -110,7 +110,10 @@ async function ready(){setSession(stream?'play-and-record':'playback');ctx();
  return ac}
 function tone(freq,start,dur,vol=.25){const c=ctx(),o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=freq;
  const t=c.currentTime+start;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);
- o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);return o}
+ o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);
+ playing.push({o,g});o.onended=()=>{playing=playing.filter(p=>p.o!==o)};return o}
+let playing=[];
+function stopTones(){playing.forEach(({o,g})=>{try{g.gain.cancelScheduledValues(0);g.gain.value=0;o.stop();o.disconnect()}catch(e){}});playing=[]}
 /* ---------- mic + pitch ---------- */
 let stream=null,an=null,buf=null,pitch=null,hist=[];
 function setMicLabel(t){document.querySelectorAll(".micBtn").forEach(b=>b.textContent=t)}
@@ -214,7 +217,7 @@ async function songSing(guide){
  for(let i=0;i<2;i++)tone(880,i*s.spb,.1,.12); // count-in clicks
  song=s;$('sMsg').textContent='カウントのあと歌い始めましょう…';
 }
-function songStop(){if(song){song=null}}
+function songStop(){stopTones();song=null;if($("sMsg"))$("sMsg").textContent=""}
 function songLoop(m){
  const cv=$('sCan'),w=cv.width=cv.clientWidth,h=cv.height,g=cv.getContext('2d');g.fillStyle='#0d1017';g.fillRect(0,0,w,h);
  const s=song||songBuild();const now=song?performance.now()/1000-song.t0:-1;

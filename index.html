@@ -328,7 +328,7 @@ function renderPlan(){
  o+='</div>';
  PLAN.forEach((d,i)=>{const n=i+1,done=d.tasks.every((_,j)=>st['d'+n+'_'+j]),cur=today===n;
   o+='<div class="card" style="'+(cur?'outline:2px solid #4f7cff;':'')+(done?'opacity:.65;':'')+'"><b>'+n+'日目: '+d.t+'</b> '+(done?'<span class="tag" style="color:#5fdc9a">✓ 完了</span>':'')+(cur?'<span class="tag" style="color:#6ea8ff">今日</span>':'');
-  d.tasks.forEach(([tb,tx],j)=>{const k='d'+n+'_'+j;o+='<div style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" style="width:22px;height:22px;flex:none" '+(st[k]?'checked':'')+' onchange="planCheck(''+k+'')"><span style="flex:1;'+(st[k]?'text-decoration:line-through;color:#7d8aa8':'')+'">'+tx+'</span>'+(tb?'<button class="b g" style="padding:4px 10px;font-size:12px;margin:0;flex:none" onclick="show(''+tb+'')">開く</button>':'')+'</div>'});
+  d.tasks.forEach(([tb,tx],j)=>{const k='d'+n+'_'+j;o+='<div style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" style="width:22px;height:22px;flex:none" data-k="'+k+'" '+(st[k]?'checked':'')+' onchange="planCheck(this.dataset.k)"><span style="flex:1;'+(st[k]?'text-decoration:line-through;color:#7d8aa8':'')+'">'+tx+'</span>'+(tb?'<button class="b g" style="padding:4px 10px;font-size:12px;margin:0;flex:none" data-t="'+tb+'" onclick="show(this.dataset.t)">開く</button>':'')+'</div>'});
   o+='</div>'});
  el.innerHTML=o;
 }

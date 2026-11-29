@@ -81,6 +81,8 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <canvas id="sCan" height="280"></canvas>
 </div></section>
 
+<section id="s-plan"><div id="planBody"></div></section>
+
 <section id="s-log"><div class="card">
  <p>練習の推移です(0〜100点)。続けると右肩上がりになります。</p>
  <canvas id="lCan" height="280"></canvas>
@@ -95,12 +97,12 @@ const NAMES=['ド','ド#','レ','レ#','ミ','ファ','ファ#','ソ','ソ#','�
 const mf=m=>440*Math.pow(2,(m-69)/12), fm=f=>69+12*Math.log2(f/440);
 const nname=m=>{const r=Math.round(m);return NAMES[((r%12)+12)%12]+(Math.floor(r/12)-1)};
 /* ---------- tabs ---------- */
-const TABS=[['meter','音程メーター'],['quiz','聞き分けクイズ'],['ref','基準音に合わせる'],['song','曲の練習'],['log','記録']];
+const TABS=[['plan','10日メニュー'],['meter','音程メーター'],['quiz','聞き分けクイズ'],['ref','基準音に合わせる'],['song','曲の練習'],['log','記録']];
 let tab='meter';
 TABS.forEach(([k,t])=>{const b=document.createElement('button');b.textContent=t;b.dataset.k=k;b.onclick=()=>show(k);$('nav').appendChild(b)});
 function show(k){tab=k;songStop();document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s-'+k));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
- if(k==='log')drawLog(); if(k==='quiz')quizInfo();}
+ if(k==='log')drawLog(); if(k==='plan')renderPlan(); if(k==='quiz')quizInfo();}
 /* ---------- audio ---------- */
 let ac=null;
 function ctx(){if(!ac||ac.state==='closed')ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{});return ac}
@@ -297,6 +299,39 @@ function loop(){
  if(tab==='meter')meterLoop(m);else if(tab==='ref')refLoop(m);else if(tab==='song')songLoop(m);
  requestAnimationFrame(loop);
 }
-show('meter');loop();
+
+/* ---------- 10日メニュー ---------- */
+const PLAN=[
+ {t:'現状を知る',tasks:[['meter','「ん〜」(ハミング)を3秒×3回。揺れの数字を見る(今日の数字をメモ)'],['ref','基準音合わせ【易しい】で、ソ3を3回成功'],['song','「かえるのうた」のお手本を1回聞く(聞くだけ)']]},
+ {t:'ハミングで安定させる',tasks:[['meter','「ん〜」を5回。揺れ ±30セント以下をめざす'],['ref','【易しい】でソ3を5回成功'],['ref','【易しい】でド3を3回成功']]},
+ {t:'息を一定に',tasks:[['','息だけで「すー」と10秒×3回(アプリなし。細く一定に)'],['meter','「う〜」を5回。揺れを見る'],['ref','【易しい】でミ3を5回成功']]},
+ {t:'【普通】に進む',tasks:[['ref','【普通】でソ3を3回成功'],['meter','「あ〜」を5回。ハミングとの揺れの差を見る'],['quiz','聞き分けクイズ1セット(電車でOK)']]},
+ {t:'軽めの復習日',tasks:[['meter','ハミングを3回。揺れの数字が下がったか確認'],['ref','【普通】でド3を5回成功']]},
+ {t:'音の高さを変える',tasks:[['ref','【普通】で低め(ド3)・中(ソ3)・高め(ミ4)を各3回成功'],['meter','「う〜」を3回。揺れを見る']]},
+ {t:'曲に挑戦(ゆっくり)',tasks:[['song','「かえるのうた」ゆっくり・ガイドありで2回(点数をメモ)'],['ref','【普通】でソ3を5回成功']]},
+ {t:'【厳しい】と曲',tasks:[['ref','【厳しい】でソ3を3回成功'],['song','「かえるのうた」ガイドあり1回→ガイドなし1回']]},
+ {t:'きらきら星',tasks:[['song','「きらきら星」ゆっくり・ガイドあり2回→ガイドなし1回'],['meter','「あ〜」を3回。揺れを見る']]},
+ {t:'総合テストと振り返り',tasks:[['meter','ハミングと「あ〜」の揺れを測る(初日と比べる)'],['ref','【普通】でソ3を5回成功'],['song','「かえるのうた」ガイドなしで1回(点数を初日と比べる)'],['log','記録タブでグラフを見て、変化を確認']]}
+];
+const planState=()=>JSON.parse(localStorage.getItem('pt_plan')||'{}');
+const planStart=()=>localStorage.getItem('pt_planstart');
+const dayKey=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+function planToday(){const s=planStart();if(!s)return 0;const [y,m,d]=s.split('-').map(Number);return Math.floor((new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())-new Date(y,m-1,d))/864e5)+1}
+function planCheck(k){const st=planState();st[k]=!st[k];localStorage.setItem('pt_plan',JSON.stringify(st));renderPlan()}
+function planBegin(){localStorage.setItem('pt_planstart',dayKey(new Date()));renderPlan()}
+function planReset(){if(confirm('メニューの進み具合をリセットしますか?')){localStorage.removeItem('pt_plan');localStorage.removeItem('pt_planstart');renderPlan()}}
+function renderPlan(){
+ const st=planState(),today=planToday(),el=$('planBody');
+ let o='<div class="card"><b>10日間の練習メニュー</b><p style="color:#9aa6c4;font-size:14px">1日10〜15分。聞き分けは電車で、声を出す練習は声を出せる場所で。毎日少しずつ続けるのがいちばん効きます。できなかった日があっても、次の日に続きからでOKです。</p>';
+ if(!today)o+='<button class="b ok" onclick="planBegin()">今日からスタート</button>';
+ else o+='<span class="tag">'+(today>10?'10日間おつかれさま!':'今日は '+today+' 日目')+'</span><button class="b g" style="padding:4px 10px;font-size:12px" onclick="planReset()">リセット</button>';
+ o+='</div>';
+ PLAN.forEach((d,i)=>{const n=i+1,done=d.tasks.every((_,j)=>st['d'+n+'_'+j]),cur=today===n;
+  o+='<div class="card" style="'+(cur?'outline:2px solid #4f7cff;':'')+(done?'opacity:.65;':'')+'"><b>'+n+'日目: '+d.t+'</b> '+(done?'<span class="tag" style="color:#5fdc9a">✓ 完了</span>':'')+(cur?'<span class="tag" style="color:#6ea8ff">今日</span>':'');
+  d.tasks.forEach(([tb,tx],j)=>{const k='d'+n+'_'+j;o+='<div style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" style="width:22px;height:22px;flex:none" '+(st[k]?'checked':'')+' onchange="planCheck(''+k+'')"><span style="flex:1;'+(st[k]?'text-decoration:line-through;color:#7d8aa8':'')+'">'+tx+'</span>'+(tb?'<button class="b g" style="padding:4px 10px;font-size:12px;margin:0;flex:none" onclick="show(''+tb+'')">開く</button>':'')+'</div>'});
+  o+='</div>'});
+ el.innerHTML=o;
+}
+show('plan');loop();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>

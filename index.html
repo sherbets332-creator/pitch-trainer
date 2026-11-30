@@ -66,6 +66,8 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <div class="big" id="rNow">--</div>
  <div class="sub" id="rCents">&nbsp;</div>
  <canvas id="rBar" height="70"></canvas>
+ <canvas id="rTrace" height="200" style="margin-top:10px"></canvas>
+ <div style="color:#9aa6c4;font-size:12px;margin-top:4px">緑の帯が合格ゾーン、中央の線が基準音です。黄色の点があなたの声(上=高い、下=低い)。線に近づけて、まっすぐ保ちましょう。</div>
  <div class="sub" style="margin-top:8px" id="rState"></div>
  <div><span class="tag" id="rCount">成功 0 回</span></div>
 </div></section>
@@ -240,13 +242,25 @@ let rHold=0,rCount=0,rLast=0;
 async function refTone(){await ready();tone(mf(+$('rNote').value),0,2.0)}
 const LV={easy:{tol:50,need:500},normal:{tol:35,need:1000},hard:{tol:25,need:1000}};
 $('rLevel').value=localStorage.getItem('pt_rlevel')||'normal';$('rLevel').onchange=()=>{localStorage.setItem('pt_rlevel',$('rLevel').value);rHold=0;rMiss=0};
-let rMiss=0,rSm=null;
+let rMiss=0,rSm=null,rTr=[];
+$("rNote").addEventListener("change",()=>{rTr=[]});
+function drawRTrace(tol){
+ const cv=$("rTrace"),w=cv.width=cv.clientWidth,hh=cv.height,g=cv.getContext("2d"),R=100;
+ const y=c=>hh/2-c/R*(hh/2-6);
+ g.fillStyle="#0d1017";g.fillRect(0,0,w,hh);
+ g.fillStyle="#1d3b2f";g.fillRect(0,y(tol),w,y(-tol)-y(tol));
+ g.strokeStyle="#44506e";g.lineWidth=1;[-100,-50,50,100].forEach(c=>{g.beginPath();g.moveTo(0,y(c));g.lineTo(w,y(c));g.stroke()});
+ g.strokeStyle="#4be39a";g.beginPath();g.moveTo(0,y(0));g.lineTo(w,y(0));g.stroke();
+ g.fillStyle="#7d8aa8";g.font="11px sans-serif";g.fillText("高い",4,12);g.fillText("低い",4,hh-4);g.fillText("基準音",w-40,y(0)-3);
+ rTr.forEach((c,i)=>{if(c===null)return;const cc=Math.max(-R,Math.min(R,c));g.fillStyle=Math.abs(c)<=tol?"#4be39a":"#ffd166";g.fillRect(i/300*w,y(cc)-2,w/300+1,4)});
+}
 function refLoop(m){
  const {tol,need}=LV[$('rLevel').value],t=+$('rNote').value;let cents=null;
  if(m!==null){let d=((m-t)%12+12)%12;if(d>6)d-=12;const c=d*100;rSm=rSm===null||Math.abs(rSm-c)>200?c:rSm*0.6+c*0.4;cents=rSm}else rSm=null;
  $('rNow').textContent=m===null?'--':nname(m);
  $('rCents').textContent=cents===null?'声を出してください':(Math.abs(cents)<=tol?'合っています ':(cents>0?'高い ↑ ':'低い ↓ '))+(cents>=0?'+':'')+cents.toFixed(0)+' セント';
  drawBar($('rBar'),cents,tol);
+ rTr.push(cents);if(rTr.length>300)rTr.shift();drawRTrace(tol);
  const now=performance.now(),dt=Math.min(100,now-rLast);rLast=now;
  if(cents!==null&&Math.abs(cents)<=tol){rMiss=0;rHold+=dt;$('rState').textContent='キープ '+Math.min(100,rHold/need*100).toFixed(0)+'%';
   if(rHold>=need){rCount++;rHold=0;$('rCount').textContent='成功 '+rCount+' 回';$('rState').textContent='🎉 成功!';addLog('ref',100)}}

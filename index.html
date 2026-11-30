@@ -50,6 +50,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <p>2つの音を聞いて、<b>2つ目が1つ目より高いか低いか</b>を当てます。正解で差が小さく、不正解で大きくなります(ヘッドホン推奨)。</p>
  <div><span class="tag" id="qLevel">差: 100セント</span><span class="tag" id="qScore">0 / 0</span><span class="tag" id="qBest">最小正解差: -</span></div>
  <div class="sub" style="margin:18px 0;font-size:20px" id="qMsg">「出題」を押してください</div>
+ <div class="sub" style="margin:-8px 0 14px;font-size:16px;color:#cbd3e6" id="qReveal"></div>
  <button class="b g" onclick="quizPlay()">出題 / もう一度聞く</button><br>
  <button class="b" onclick="quizAns(1)">2つ目は高い ↑</button>
  <button class="b" onclick="quizAns(-1)">2つ目は低い ↓</button>
@@ -200,12 +201,13 @@ function meterLoop(m){
 let qS=Object.assign({lvl:100,ok:0,all:0,best:null,streak:0,sn:0,sok:0,ssum:0},JSON.parse(localStorage.getItem('pt_quiz')||'{}')),qCur=null;
 if(qS.lvl<20)qS.lvl=20;
 function quizInfo(){$('qLevel').textContent='差: '+qS.lvl+'セント';$('qScore').textContent='今回 '+qS.sok+' / '+qS.sn+' (10問で1セット)';$('qBest').textContent='安定して聞き分けた最小差: '+(qS.best===null?'-':qS.best+'セント')}
-async function quizPlay(){await ready();
+async function quizPlay(){await ready();$('qReveal').textContent='';
  if(!qCur){const base=48+Math.floor(Math.random()*10);const dir=Math.random()<.5?1:-1;qCur={base,dir,d:qS.lvl}}
  const f1=mf(qCur.base),f2=mf(qCur.base+qCur.dir*qCur.d/100);tone(f1,0,.8);tone(f2,1.0,.8);$('qMsg').textContent='聞いています…(2つ目は高い?低い?)'}
 function quizAns(d){
  if(!qCur){$('qMsg').textContent='先に「出題」を押してください';return}
- const ok=d===qCur.dir,cd=qCur.d;qS.all++;qS.sn++;qS.ssum+=cd;let msg;
+ const ok=d===qCur.dir,cd=qCur.d;
+ $('qReveal').textContent='1つ目: '+nname(qCur.base)+'('+mf(qCur.base).toFixed(1)+'Hz) → 2つ目: '+nname(qCur.base)+'の'+cd+'セント'+(qCur.dir>0?'高い':'低い')+'音('+mf(qCur.base+qCur.dir*cd/100).toFixed(1)+'Hz)';qS.all++;qS.sn++;qS.ssum+=cd;let msg;
  if(ok){qS.ok++;qS.sok++;qS.streak++;msg='✅ 正解!';
   if(qS.streak>=2){qS.best=qS.best===null?cd:Math.min(qS.best,cd);qS.lvl=Math.max(20,Math.round(qS.lvl*.8));qS.streak=0;msg+=' 2連続正解 → 差を小さくします'}}
  else{qS.streak=0;msg='❌ 不正解(正解は'+(qCur.dir>0?'高い':'低い')+') → 差を少し大きくします';qS.lvl=Math.min(200,Math.round(qS.lvl*1.25))}

@@ -29,7 +29,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
 .msg{padding:8px;color:#ffb86b}
 .tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#262d42;font-size:13px;margin-right:6px}
 </style></head><body>
-<header>🎤 音痴矯正トレーナー <span style="font-weight:400;font-size:13px;color:#9aa6c4">耳で分からなくても、目で見て直す</span></header>
+<header>🎤 音痴矯正トレーナー <span style="font-weight:400;font-size:13px;color:#9aa6c4">耳で分からなくても、目で見て直す</span> <button onclick="audioReset(true)" style="float:right;background:#262d42;color:#cbd3e6;border:0;padding:6px 10px;border-radius:8px;font-size:12px">🔊 音が出ない時</button></header>
 <nav id="nav"></nav>
 <main>
 <div class="msg" id="err"></div>
@@ -109,6 +109,22 @@ let ac=null;
 function ctx(){if(!ac||ac.state==='closed')ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{});return ac}
 function setSession(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 // 再生前に必ず呼ぶ: 音声出力を復帰させ、だめならAudioContextを作り直す
+let resetting=false;
+async function audioReset(manual){
+ if(resetting)return;resetting=true;
+ try{
+  stopTones();song=null;
+  try{if(ac)await ac.close()}catch(e){}
+  ac=null;an=null;
+  if(stream&&!stream.getAudioTracks().some(t=>t.readyState==='live')){stream=null;setMicLabel('マイク開始')}
+  setSession(stream?'play-and-record':'playback');ctx();
+  try{await ac.resume()}catch(e){}
+  if(stream){const src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=4096;src.connect(an);buf=new Float32Array(an.fftSize)}
+  if(manual){tone(660,0,.25,.15);$('err').textContent='音声をリセットしました。音が鳴ったか確認してください(鳴らないときはイヤホンを一度抜き差ししてください)。'}
+ }finally{resetting=false}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopTones();song=null}else audioReset(false)});
+window.addEventListener('pageshow',e=>{if(e.persisted)audioReset(false)});
 async function ready(){setSession(stream?'play-and-record':'playback');ctx();
  if(ac.state!=='running'){try{await ac.resume()}catch(e){}}
  if(ac.state!=='running'){const old=ac,oldAn=an;try{old.close()}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)();try{await ac.resume()}catch(e){}

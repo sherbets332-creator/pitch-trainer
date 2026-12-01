@@ -54,6 +54,9 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <button class="b g" onclick="quizPlay()">出題 / もう一度聞く</button><br>
  <button class="b" onclick="quizAns(1)">2つ目は高い ↑</button>
  <button class="b" onclick="quizAns(-1)">2つ目は低い ↓</button>
+ <div style="margin-top:10px;color:#9aa6c4;font-size:13px">答えたあとに、直前の問題をもう一度聞けます:</div>
+ <button class="b g" onclick="quizReplay(1)">1つ目だけ</button><button class="b g" onclick="quizReplay(2)">2つ目だけ</button><button class="b g" onclick="quizReplay(0)">2音を続けて</button><button class="b g" onclick="quizReplay(3)">2音を同時に(うなりで違いが分かる)</button>
+ <div class="card" style="background:#151a27;margin-top:14px"><b>音ごとの正答率</b>(1つ目の音で集計)<div id="qStats" style="margin-top:8px"></div><button class="b g" style="padding:4px 10px;font-size:12px" onclick="quizStatsReset()">集計をリセット</button></div>
  <p style="color:#9aa6c4;font-size:13px">100セント=半音。10セントまで聞き分けられれば、歌では十分実用的です。</p>
 </div></section>
 
@@ -216,15 +219,32 @@ function meterLoop(m){
  g.fillStyle='#ffd166';trace.forEach((v,i)=>{if(v!==null&&v>=lo&&v<=hi)g.fillRect(i/300*w,y(v)-2,w/300+1,4)});
 }
 /* ---------- quiz ---------- */
-let qS=Object.assign({lvl:100,ok:0,all:0,best:null,streak:0,sn:0,sok:0,ssum:0},JSON.parse(localStorage.getItem('pt_quiz')||'{}')),qCur=null;
+let qLast=null;
+let qS=Object.assign({lvl:100,ok:0,all:0,best:null,streak:0,sn:0,sok:0,ssum:0,pc:{},dr:{u:{n:0,ok:0},d:{n:0,ok:0}}},JSON.parse(localStorage.getItem('pt_quiz')||'{}')),qCur=null;
 if(qS.lvl<20)qS.lvl=20;
-function quizInfo(){$('qLevel').textContent='差: '+qS.lvl+'セント';$('qScore').textContent='今回 '+qS.sok+' / '+qS.sn+' (10問で1セット)';$('qBest').textContent='安定して聞き分けた最小差: '+(qS.best===null?'-':qS.best+'セント')}
+async function quizReplay(w){
+ if(!qLast){$('qMsg').textContent='先に1問答えてください';return}
+ await ready();const f1=mf(qLast.base),f2=mf(qLast.base+qLast.dir*qLast.d/100);
+ if(w===1)tone(f1,0,1.0);else if(w===2)tone(f2,0,1.0);else if(w===3){tone(f1,0,2.5);tone(f2,0,2.5)}else{tone(f1,0,.8);tone(f2,1.0,.8)}
+}
+function quizStatsReset(){if(confirm('音ごとの集計をリセットしますか?')){qS.pc={};qS.dr={u:{n:0,ok:0},d:{n:0,ok:0}};localStorage.setItem('pt_quiz',JSON.stringify(qS));renderQuizStats()}}
+function renderQuizStats(){
+ const el=$('qStats');if(!el)return;let rows=[],worst=null;
+ for(let i=0;i<12;i++){const s=qS.pc[i]||{n:0,ok:0};const r=s.n?s.ok/s.n:null;rows.push([i,s,r]);if(s.n>=3&&(worst===null||r<worst))worst=r}
+ let o='';
+ rows.forEach(([i,s,r])=>{const pct=r===null?0:Math.round(r*100),weak=r!==null&&s.n>=3&&r<=worst&&r<0.8;
+  o+='<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:14px"><span style="width:44px">'+NAMES[i]+'</span><div style="flex:1;background:#0d1017;border-radius:4px;height:14px"><div style="width:'+pct+'%;height:100%;border-radius:4px;background:'+(weak?'#ff6b6b':'#4f7cff')+'"></div></div><span style="width:120px;text-align:right">'+(r===null?'未回答':pct+'% ('+s.ok+'/'+s.n+')')+(weak?' ⚠苦手':'')+'</span></div>'});
+ const u=qS.dr.u,d=qS.dr.d,f=x=>x.n?Math.round(x.ok/x.n*100)+'% ('+x.ok+'/'+x.n+')':'-';
+ o+='<div style="margin-top:8px;color:#cbd3e6;font-size:14px">2つ目が高い問題: '+f(u)+' / 低い問題: '+f(d)+'</div><div style="color:#7d8aa8;font-size:12px;margin-top:4px">3問以上答えた音のうち、正答率がいちばん低い音に印が付きます。回数が少ないうちは目安です。</div>';
+ el.innerHTML=o}
+function quizInfo(){renderQuizStats();$('qLevel').textContent='差: '+qS.lvl+'セント';$('qScore').textContent='今回 '+qS.sok+' / '+qS.sn+' (10問で1セット)';$('qBest').textContent='安定して聞き分けた最小差: '+(qS.best===null?'-':qS.best+'セント')}
 async function quizPlay(){await ready();$('qReveal').textContent='';
- if(!qCur){const base=48+Math.floor(Math.random()*10);const dir=Math.random()<.5?1:-1;qCur={base,dir,d:qS.lvl}}
+ if(!qCur){const base=48+Math.floor(Math.random()*12);const dir=Math.random()<.5?1:-1;qCur={base,dir,d:qS.lvl}}
  const f1=mf(qCur.base),f2=mf(qCur.base+qCur.dir*qCur.d/100);tone(f1,0,.8);tone(f2,1.0,.8);$('qMsg').textContent='聞いています…(2つ目は高い?低い?)'}
 function quizAns(d){
  if(!qCur){$('qMsg').textContent='先に「出題」を押してください';return}
- const ok=d===qCur.dir,cd=qCur.d;
+ const ok=d===qCur.dir,cd=qCur.d;qLast={base:qCur.base,dir:qCur.dir,d:qCur.d};
+ {const pc=qCur.base%12;const s=qS.pc[pc]||(qS.pc[pc]={n:0,ok:0});s.n++;if(ok)s.ok++;const dd=qCur.dir>0?qS.dr.u:qS.dr.d;dd.n++;if(ok)dd.ok++}
  $('qReveal').textContent='1つ目: '+nname(qCur.base)+'('+mf(qCur.base).toFixed(1)+'Hz) → 2つ目: '+nname(qCur.base)+'の'+cd+'セント'+(qCur.dir>0?'高い':'低い')+'音('+mf(qCur.base+qCur.dir*cd/100).toFixed(1)+'Hz)';qS.all++;qS.sn++;qS.ssum+=cd;let msg;
  if(ok){qS.ok++;qS.sok++;qS.streak++;msg='✅ 正解!';
   if(qS.streak>=2){qS.best=qS.best===null?cd:Math.min(qS.best,cd);qS.lvl=Math.max(20,Math.round(qS.lvl*.8));qS.streak=0;msg+=' 2連続正解 → 差を小さくします'}}

@@ -65,6 +65,8 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  難易度: <select id="rLevel"><option value="easy">易しい(±50セント・0.5秒)</option><option value="normal">普通(±35セント・1秒)</option><option value="hard">厳しい(±25セント・1秒)</option></select>
  目標音: <select id="rNote"></select>
  <button class="b g" onclick="refTone()">基準音を鳴らす</button>
+ <button class="b g" id="droneBtn" onclick="droneToggle()">基準音を鳴らし続ける</button>
+ <div style="color:#9aa6c4;font-size:12px">鳴らし続けるときは、イヤホンを使ってください(スピーカーだとマイクが基準音を拾って、判定が狂います)。</div>
  <button class="b micBtn" onclick="micToggle()">マイク開始</button>
  <div class="big" id="rNow">--</div>
  <div class="sub" id="rCents">&nbsp;</div>
@@ -140,7 +142,14 @@ function tone(freq,start,dur,vol=.25){const c=ctx(),o=c.createOscillator(),g=c.c
  o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);
  playing.push({o,g});o.onended=()=>{playing=playing.filter(p=>p.o!==o)};return o}
 let playing=[];
-function stopTones(){playing.forEach(({o,g})=>{try{g.gain.cancelScheduledValues(0);g.gain.value=0;o.stop();o.disconnect()}catch(e){}});playing=[]}
+let drone=null;
+function droneStop(){if(drone){try{drone.g.gain.value=0;drone.o.stop();drone.o.disconnect()}catch(e){}drone=null}const b=document.getElementById("droneBtn");if(b)b.textContent="基準音を鳴らし続ける"}
+async function droneToggle(){
+ if(drone){droneStop();return}
+ await ready();const c=ac,o=c.createOscillator(),g=c.createGain();o.type="triangle";o.frequency.value=mf(+document.getElementById("rNote").value);
+ g.gain.setValueAtTime(0,c.currentTime);g.gain.linearRampToValueAtTime(.18,c.currentTime+.1);o.connect(g).connect(c.destination);o.start();
+ drone={o,g};document.getElementById("droneBtn").textContent="⏹ 基準音を止める"}
+function stopTones(){droneStop();playing.forEach(({o,g})=>{try{g.gain.cancelScheduledValues(0);g.gain.value=0;o.stop();o.disconnect()}catch(e){}});playing=[]}
 /* ---------- mic + pitch ---------- */
 let stream=null,an=null,buf=null,pitch=null,hist=[];
 function setMicLabel(t){document.querySelectorAll(".micBtn").forEach(b=>b.textContent=t)}
@@ -263,7 +272,7 @@ async function refTone(){await ready();tone(mf(+$('rNote').value),0,2.0)}
 const LV={easy:{tol:50,need:500},normal:{tol:35,need:1000},hard:{tol:25,need:1000}};
 $('rLevel').value=localStorage.getItem('pt_rlevel')||'normal';$('rLevel').onchange=()=>{localStorage.setItem('pt_rlevel',$('rLevel').value);rHold=0;rMiss=0};
 let rMiss=0,rSm=null,rTr=[];
-$("rNote").addEventListener("change",()=>{rTr=[]});
+$("rNote").addEventListener("change",()=>{rTr=[];if(drone)drone.o.frequency.setValueAtTime(mf(+$("rNote").value),ac.currentTime)});
 function drawRTrace(tol){
  const cv=$("rTrace"),w=cv.width=cv.clientWidth,hh=cv.height,g=cv.getContext("2d"),R=100;
  const y=c=>hh/2-c/R*(hh/2-6);

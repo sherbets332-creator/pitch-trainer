@@ -74,6 +74,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <canvas id="rTrace" height="200" style="margin-top:10px"></canvas>
  <div style="color:#9aa6c4;font-size:12px;margin-top:4px">緑の帯が合格ゾーン、中央の線が基準音です。黄色の点があなたの声(上=高い、下=低い)。線に近づけて、まっすぐ保ちましょう。</div>
  <div class="sub" style="margin-top:8px" id="rState"></div>
+ <div class="sub" style="font-size:18px;margin-top:6px" id="rWob">&nbsp;</div>
  <div><span class="tag" id="rCount">成功 0 回</span></div>
 </div></section>
 
@@ -283,7 +284,24 @@ function drawRTrace(tol){
  g.fillStyle="#7d8aa8";g.font="11px sans-serif";g.fillText("高い",4,12);g.fillText("低い",4,hh-4);g.fillText("基準音",w-40,y(0)-3);
  rTr.forEach((c,i)=>{if(c===null)return;const cc=Math.max(-R,Math.min(R,c));g.fillStyle=Math.abs(c)<=tol?"#4be39a":"#ffd166";g.fillRect(i/300*w,y(cc)-2,w/300+1,4)});
 }
-function refLoop(m){
+let rwb=[],rwbSds=[],rwbSil=0;
+function refWobble(m){
+ const now=performance.now(),el=$('rWob');
+ if(m!==null){
+  rwbSil=0;rwb.push([now,m]);while(rwb.length&&now-rwb[0][0]>1000)rwb.shift();
+  const v=rwb.map(x=>x[1]),rng=Math.max(...v)-Math.min(...v);
+  if(rng>=3)rwb=[rwb[rwb.length-1]];
+  else if(now-rwb[0][0]>=800){const sd=sdOf(v);rwbSds.push(sd);
+   el.textContent='揺れ: ±'+sd.toFixed(0)+' セント '+(sd<10?'(とても安定 ◎)':sd<20?'(安定 ○)':sd<35?'(少し揺れている △)':'(大きく揺れている ×)')}
+ }else{
+  rwbSil++;
+  if(rwbSil===20){
+   if(rwbSds.length>=90){const s=[...rwbSds].sort((a,b)=>a-b);el.textContent='今回の揺れ(中央値): ±'+s[s.length>>1].toFixed(0)+' セント'}
+   else if(rwbSds.length>0)el.textContent='短すぎて測れませんでした(2秒以上、一定の声で)';
+   rwbSds=[];rwb=[]}
+ }
+}
+function refLoop(m){refWobble(m);
  const {tol,need}=LV[$('rLevel').value],t=+$('rNote').value;let cents=null;
  if(m!==null){let d=((m-t)%12+12)%12;if(d>6)d-=12;const c=d*100;rSm=rSm===null||Math.abs(rSm-c)>200?c:rSm*0.6+c*0.4;cents=rSm}else rSm=null;
  $('rNow').textContent=m===null?'--':nname(m);

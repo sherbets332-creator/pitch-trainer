@@ -249,7 +249,7 @@ function quizAns(d){
  if(ok){qS.ok++;qS.sok++;qS.streak++;msg='✅ 正解!';
   if(qS.streak>=2){qS.best=qS.best===null?cd:Math.min(qS.best,cd);qS.lvl=Math.max(20,Math.round(qS.lvl*.8));qS.streak=0;msg+=' 2連続正解 → 差を小さくします'}}
  else{qS.streak=0;msg='❌ 不正解(正解は'+(qCur.dir>0?'高い':'低い')+') → 差を少し大きくします';qS.lvl=Math.min(200,Math.round(qS.lvl*1.25))}
- if(qS.sn>=10){const avg=qS.ssum/10,sc=Math.round(Math.max(0,100-avg*0.9)*Math.min(1,qS.sok/7));addLog('quiz',sc);
+ if(qS.sn>=10){const avg=qS.ssum/10,sc=Math.round(Math.min(100,Math.max(0,(100-avg)/80*100))*Math.min(1,qS.sok/7));addLog('quiz',sc);
   msg='🏁 10問終了: '+qS.sok+'問正解・平均の差 '+avg.toFixed(0)+'セント・'+sc+'点';qS.sn=0;qS.sok=0;qS.ssum=0}
  $('qMsg').textContent=msg;
  localStorage.setItem('pt_quiz',JSON.stringify(qS));qCur=null;quizInfo();

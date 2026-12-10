@@ -41,6 +41,8 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
  <div class="sub" id="mCents">&nbsp;</div>
  <div class="sub" id="mWob" style="font-size:18px;margin:6px 0">&nbsp;</div>
  <div class="sub"><span class="tag" id="mWobBest">最小の揺れ: -</span><span class="tag" id="mWobLast">前回: -</span></div>
+ <div class="sub" id="mDur" style="font-size:18px;margin:6px 0">&nbsp;</div>
+ <div class="sub"><span class="tag" id="mDurBest">最長: -</span><span class="tag" id="mDurLast">前回: -</span><span class="tag">20秒で100点</span></div>
  <canvas id="mBar" height="70"></canvas>
  <p style="color:#9aa6c4;font-size:13px">中央の緑ゾーン(±25セント以内)に入れば「合っている」です。下の線は直近の音程の軌跡です。</p>
  <canvas id="mTrace" height="220"></canvas>
@@ -95,7 +97,7 @@ select{background:#262d42;color:#fff;border:0;padding:8px;border-radius:8px;font
 <section id="s-log"><div class="card">
  <p>練習の推移です(0〜100点)。続けると右肩上がりになります。</p>
  <canvas id="lCan" height="280"></canvas>
- <div style="margin-top:8px"><span class="tag" style="color:#6ea8ff">● 音程合わせ</span><span class="tag" style="color:#ffd166">● 曲練習</span><span class="tag" style="color:#5fdc9a">● 聞き分け</span><span class="tag" style="color:#ff8fab">● 声の安定(揺れが小さいほど高得点)</span></div>
+ <div style="margin-top:8px"><span class="tag" style="color:#6ea8ff">● 音程合わせ</span><span class="tag" style="color:#ffd166">● 曲練習</span><span class="tag" style="color:#5fdc9a">● 聞き分け</span><span class="tag" style="color:#b794f6">● 息の長さ(20秒で100点)</span><span class="tag" style="color:#ff8fab">● 声の安定(揺れが小さいほど高得点)</span></div>
  <button class="b g" onclick="if(confirm('記録を消しますか?')){localStorage.removeItem('pt_log');drawLog()}">記録を消去</button>
 </div></section>
 </main>
@@ -192,12 +194,12 @@ function drawBar(cv,cents,tol=25){
   g.beginPath();g.arc(x(cc),h/2,14,0,7);g.fill()}
 }
 /* ---------- meter ---------- */
-let trace=[],wb=[],wbSds=[],wbStart=0,wbSilent=0,wbBest=+localStorage.getItem("pt_wobbest")||null,wbLast="-";
+let trace=[],wb=[],wbSds=[],wbStart=0,wbSilent=0,wbBest=+localStorage.getItem("pt_wobbest")||null,wbLast="-",wbLastV=0,durBest=+localStorage.getItem("pt_maxdur")||null,durLast=null;
 function sdOf(a){const mean=a.reduce((s,x)=>s+x,0)/a.length;return Math.sqrt(a.reduce((s,x)=>s+(x-mean)*(x-mean),0)/a.length)*100}
 function wobbleStep(m){
  const now=performance.now();
  if(m!==null){
-  wbSilent=0;if(!wbStart)wbStart=now;
+  wbSilent=0;if(!wbStart)wbStart=now;wbLastV=now;$("mDur").textContent="声を出している時間: "+((now-wbStart)/1000).toFixed(1)+" 秒";
   wb.push([now,m]);while(wb.length&&now-wb[0][0]>1000)wb.shift();
   const vals=wb.map(x=>x[1]);
   if(now-wb[0][0]>=800&&Math.max(...vals)-Math.min(...vals)<3){const sd=sdOf(vals);wbSds.push(sd);
@@ -206,6 +208,7 @@ function wobbleStep(m){
  }else{
   wbSilent++;
   if(wbSilent===20){ // 約0.3秒の無音で1フレーズ終了
+   {const dur=(wbLastV-wbStart)/1000;if(wbStart&&dur>=1){durLast=dur;addLog("breath",Math.round(Math.min(100,dur/20*100)));if(durBest===null||dur>durBest){durBest=dur;localStorage.setItem("pt_maxdur",dur)}$("mDur").textContent="今回: "+dur.toFixed(1)+" 秒"+(durBest===dur?" 🎉 最長記録!":"")}else if(wbStart)$("mDur").textContent="1秒未満でした";$("mDurBest").textContent="最長: "+(durBest===null?"-":durBest.toFixed(1)+"秒");$("mDurLast").textContent="前回: "+(durLast===null?"-":durLast.toFixed(1)+"秒")}
    if(wbSds.length>=90){const s=[...wbSds].sort((a,b)=>a-b),med=s[s.length>>1];
     wbLast=med.toFixed(0)+'セント';addLog('wobble',Math.round(Math.max(0,100-med*2)));
     if(wbBest===null||med<wbBest){wbBest=med;localStorage.setItem('pt_wobbest',med)}
@@ -213,7 +216,7 @@ function wobbleStep(m){
    else if(wbSds.length>0)$('mWob').textContent='短すぎて測れませんでした(2秒以上、一定の声で出してください)';
    wbSds=[];wb=[];wbStart=0}
  }
- $('mWobBest').textContent='最小の揺れ: '+(wbBest===null?'-':'±'+wbBest.toFixed(0)+'セント');$('mWobLast').textContent='前回: '+(wbLast==='-'?'-':'±'+wbLast);
+ $('mDurBest').textContent='最長: '+(durBest===null?'-':durBest.toFixed(1)+'秒');$('mDurLast').textContent='前回: '+(durLast===null?'-':durLast.toFixed(1)+'秒');$('mWobBest').textContent='最小の揺れ: '+(wbBest===null?'-':'±'+wbBest.toFixed(0)+'セント');$('mWobLast').textContent='前回: '+(wbLast==='-'?'-':'±'+wbLast);
 }
 function meterLoop(m){
  const cents=m===null?null:(m-Math.round(m))*100;
@@ -363,7 +366,7 @@ function drawLog(){
  g.fillStyle='#7d8aa8';g.font='11px sans-serif';[0,25,50,75,100].forEach(v=>{const yy=h-20-(v/100)*(h-40);g.strokeStyle='#1f2638';g.beginPath();g.moveTo(30,yy);g.lineTo(w,yy);g.stroke();g.fillText(v,2,yy+3)});
  if(!a.length){g.fillText('まだ記録がありません',w/2-50,h/2);return}
  const days=[...new Set(a.map(r=>new Date(r.t).toLocaleDateString('ja-JP')))];
- const cols={ref:'#6ea8ff',song:'#ffd166',quiz:'#5fdc9a',wobble:'#ff8fab'};
+ const cols={ref:'#6ea8ff',song:'#ffd166',quiz:'#5fdc9a',wobble:'#ff8fab',breath:'#b794f6'};
  Object.keys(cols).forEach(ty=>{
   const pts=days.map((d,i)=>{const r=a.filter(r=>r.type===ty&&new Date(r.t).toLocaleDateString('ja-JP')===d);return r.length?[i,r.reduce((s,r)=>s+r.score,0)/r.length]:null}).filter(Boolean);
   g.strokeStyle=g.fillStyle=cols[ty];g.beginPath();
